@@ -9,7 +9,7 @@ The OpenProvider web panel is not as smooth or efficient as **HexoNet’s** for 
 ## Requirements
 
 - **bash**, **curl**
-- **jq** (required for listing domains and resolving domain IDs; login can fall back to **Python 3** for token parsing if `jq` is missing)
+- **jq**
 
 ## Setup
 
@@ -30,7 +30,7 @@ The OpenProvider web panel is not as smooth or efficient as **HexoNet’s** for 
    set +a
    ```
 
-   `01-auth.sh` prints the raw login response, then sets `OP_TOKEN`. If login fails, it exits non‑zero.
+   `01-auth.sh` sets `OP_TOKEN` and does not print it. If login fails, it prints the API error and returns non‑zero without closing your shell.
 
 ## Scripts (run from repo root after auth)
 
@@ -39,9 +39,14 @@ The OpenProvider web panel is not as smooth or efficient as **HexoNet’s** for 
 | `00-env.sh` | Defines `OP_USER` / `OP_PASS` (template—fill in locally). |
 | `01-auth.sh` | `POST …/auth/login` → exports `OP_TOKEN`. |
 | `02-get-domains.sh` | Lists **active** domains as TSV: `id`, `expiration_date`, `autorenew`, `fqdn` (sorted by expiration, soonest first). |
-| `03-get-domainid.sh` | `03-get-domainid.sh example.com` — prints the numeric domain id, or `0` if not found. |
-| `04-renew.sh` | `04-renew.sh example.com` — renews one domain for **1 year** (`period: 1`). |
-| `05-renew-bulk.sh` | Renews many domains: pass FQDNs as args, or run with no args and paste one domain per line (finish with Ctrl+D). Empty lines and `#` comments are ignored. Set `DEBUG=1` for extra output. Summary line: `ok=… failed=… total=…`. |
+| `03-get-domainid.sh` | `03-get-domainid.sh example.com` — prints the numeric domain id, or `0` if not found. Exits non‑zero on an API error. |
+| `04-renew.sh` | `04-renew.sh example.com` — shows the expiry date, asks for confirmation, then renews one domain for **1 year** (`period: 1`). |
+| `05-renew-bulk.sh` | Shows a plan, asks for confirmation, then renews many domains: pass FQDNs as args, or run with no args and paste one domain per line (finish with Ctrl+D). Empty lines and `#` comments are ignored. Set `DEBUG=1` for extra output. Summary line: `ok=… failed=… total=…`. |
+| `lib.sh` | Shared helpers (API calls, domain lookup, confirmation). Not run directly. |
+
+Both renew scripts accept `--dry-run` (show the plan and stop) and `--yes` (skip the confirmation).
+
+If a renewal prints `UNKNOWN OUTCOME`, the API may have completed it. Check the expiry date before you retry, or you may pay twice.
 
 ### Examples
 
@@ -51,6 +56,7 @@ The OpenProvider web panel is not as smooth or efficient as **HexoNet’s** for 
 
 ./03-get-domainid.sh mybrand.io
 
+./04-renew.sh --dry-run mybrand.io
 ./04-renew.sh mybrand.io
 
 ./05-renew-bulk.sh a.com b.net c.org
