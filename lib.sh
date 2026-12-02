@@ -1,0 +1,53 @@
+# Shared helpers for the OpenProvider scripts. Source this file, do not run it.
+
+OP_API_URL="https://api.openprovider.eu/v1beta"
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "jq is required. Install jq and re-run." >&2
+  exit 2
+fi
+
+# op_api METHOD PATH [curl args...]
+# Prints the response body on success, or an error on stderr.
+# Returns:
+#   0  HTTP 2xx and API code 0
+#   1  the API rejected the request
+#   2  unknown outcome (timeout, server error, unreadable response)
+op_api() {
+  local method="$1" path="$2" raw http body code desc
+  shift 2
+
+  if [[ -z "${OP_TOKEN:-}" ]]; then
+    echo "OP_TOKEN is not set. Run: source ./01-auth.sh" >&2
+    return 1
+  fi
+
+  if ! raw="$(
+    curl -sS --connect-timeout 10 --max-time 60 -X "$method" \
+      -H "Authorization: Bearer $OP_TOKEN" \
+      -w '\n%{http_code}' \
+      "$@" "$OP_API_URL$path"
+  )"; then
+    echo "No complete response from the API." >&2
+    return 2
+  fi
+
+  # curl -w appends the HTTP status as the last line.
+  http="${raw##*$'\n'}"
+  body="${raw%$'\n'*}"
+  code="$(jq -r '.code // empty' <<<"$body" 2>/dev/null)" || code=""
+
+  # OpenProvider can report an error in "code" even with HTTP 200.
+  if [[ "$http" == 2* && "$code" == "0" ]]; then
+    printf '%s\n' "$body"
+    return 0
+  fi
+
+  desc="$(jq -r '.desc // empty' <<<"$body" 2>/dev/null)" || desc=""
+  echo "API error (HTTP $http, code ${code:-none}): ${desc:-no description}" >&2
+
+  if [[ "$http" == 4* || ( "$http" == 2* && -n "$code" ) ]]; then
+    return 1
+  fi
+  return 2
+}
