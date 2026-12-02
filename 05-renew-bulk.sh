@@ -63,7 +63,7 @@ for i in "${!domains[@]}"; do
   n=$((i + 1))
   echo "[$n/$total] Renew: $domain"
 
-  out="$(bash "$renew_script" "$domain" 2>&1)"
+  out="$(bash "$renew_script" --yes "$domain" 2>&1)"
   status=$?
 
   if [[ "${DEBUG:-0}" == "1" ]]; then

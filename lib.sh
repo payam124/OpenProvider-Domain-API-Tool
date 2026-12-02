@@ -75,3 +75,16 @@ op_find_domain() {
     | @tsv
   ' <<<"$resp"
 }
+
+# op_confirm QUESTION
+# Returns 0 only for "y" or "yes". Reads from the terminal, because stdin can
+# hold the domain list.
+op_confirm() {
+  local answer
+  if ! { : </dev/tty; } 2>/dev/null; then
+    echo "No terminal for the confirmation. Use --yes to skip it." >&2
+    return 1
+  fi
+  read -r -p "$1 [y/N] " answer </dev/tty || return 1
+  [[ "$answer" =~ ^([yY]|[yY][eE][sS])$ ]]
+}

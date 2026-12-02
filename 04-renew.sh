@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# Exit codes: 1 API error, 2 usage, 3 domain not found, 4 unknown outcome.
+# Exit codes: 1 API error, 2 usage, 3 domain not found, 4 unknown outcome,
+# 5 cancelled.
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-domain="${1:-}"
-if [[ -z "$domain" ]]; then
-  echo "Usage: $0 <domain>" >&2
+usage() {
+  echo "Usage: $0 [--dry-run | --yes] <domain>" >&2
   echo "Example: $0 greatdomain1.info" >&2
   exit 2
-fi
+}
+
+dry_run=0
+yes=0
+domain=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --yes) yes=1 ;;
+    -*) usage ;;
+    *) [[ -z "$domain" ]] || usage; domain="$arg" ;;
+  esac
+done
+[[ -n "$domain" ]] || usage
 
 info="$(op_find_domain "$domain")" || exit 1
 if [[ -z "$info" ]]; then
@@ -17,6 +30,16 @@ if [[ -z "$info" ]]; then
   exit 3
 fi
 IFS=$'\t' read -r domain_id expires autorenew <<<"$info"
+
+echo "$domain: expires $expires, autorenew $autorenew"
+if (( dry_run )); then
+  echo "Dry run. Nothing was renewed."
+  exit 0
+fi
+if (( ! yes )) && ! op_confirm "Renew $domain for 1 year?"; then
+  echo "Cancelled. Nothing was renewed." >&2
+  exit 5
+fi
 
 echo "Renewing $domain (id=$domain_id)"
 status=0
