@@ -14,15 +14,17 @@ resp="$(
       -H "Content-Type: application/json" \
       --data-binary @-
 )"
-echo "$resp"
+[[ -n "$resp" ]] || resp='{"desc": "no response from the API"}'
 
-OP_TOKEN="$(jq -r '.data.token // empty' <<<"$resp")"
+OP_TOKEN="$(jq -r '.data.token // empty' <<<"$resp" 2>/dev/null)"
 
 if [[ -z "${OP_TOKEN:-}" ]]; then
-  echo "Failed to extract token from response:" >&2
-  echo "$resp" >&2
-  exit 1
+  echo "Login failed: $(jq -r '"code \(.code // "none"): \(.desc // "no description")"' <<<"$resp" 2>/dev/null || echo "unexpected response")" >&2
+  unset resp OP_TOKEN
+  # This file is meant to be sourced: "exit" would close the user's shell.
+  return 1 2>/dev/null || exit 1
 fi
 
+unset resp
 export OP_TOKEN
-echo "OP_TOKEN=$OP_TOKEN"
+echo "Login OK. OP_TOKEN is set."
