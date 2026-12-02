@@ -51,3 +51,27 @@ op_api() {
   fi
   return 2
 }
+
+# op_find_domain FQDN
+# Prints "id<TAB>expiration_date<TAB>autorenew" for an active domain, or
+# nothing if there is no match. Returns the op_api status.
+op_find_domain() {
+  local fqdn="$1" resp
+
+  # The API pattern matches the name without the extension, so send only the
+  # first label (domain.com.br -> domain) and match the full name below.
+  resp="$(
+    op_api GET /domains -G \
+      --data-urlencode "status=ACT" \
+      --data-urlencode "limit=40" \
+      --data-urlencode "domain_name_pattern=${fqdn%%.*}"
+  )" || return
+
+  jq -r --arg fqdn "$fqdn" '
+    (.data.results // [])
+    | map(select((.domain.name // "") + "." + (.domain.extension // "") == $fqdn))
+    | .[0] // empty
+    | [.id, (.expiration_date // "-"), (.autorenew // "-")]
+    | @tsv
+  ' <<<"$resp"
+}
