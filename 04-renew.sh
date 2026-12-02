@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+# Exit codes: 1 API error, 2 usage, 3 domain not found, 4 unknown outcome.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 domain="${1:-}"
 if [[ -z "$domain" ]]; then
@@ -10,25 +11,21 @@ if [[ -z "$domain" ]]; then
   exit 2
 fi
 
-err_file="$(mktemp)"
-trap 'rm -f "$err_file"' EXIT
-
-domain_id="$(bash "$SCRIPT_DIR/03-get-domainid.sh" "$domain" 2>"$err_file")"
-status=$?
-
-if [[ $status -ne 0 ]]; then
-  # Bubble up the underlying error message from 03-get-domainid.sh
-  cat "$err_file" >&2
-  exit $status
-fi
-
-if [[ "${domain_id:-}" == "0" || "${domain_id:-}" == "-1" ]]; then
+info="$(op_find_domain "$domain")" || exit 1
+if [[ -z "$info" ]]; then
   echo "Domain was not found: $domain" >&2
   exit 3
 fi
+IFS=$'\t' read -r domain_id expires autorenew <<<"$info"
 
 echo "Renewing $domain (id=$domain_id)"
-curl -sS -X POST "https://api.openprovider.eu/v1beta/domains/$domain_id/renew" \
-  -H "Authorization: Bearer $OP_TOKEN" \
+status=0
+op_api POST "/domains/$domain_id/renew" \
   -H "Content-Type: application/json" \
-  -d '{"period": 1}'
+  -d '{"period": 1}' || status=$?
+
+if [[ $status -eq 2 ]]; then
+  echo "UNKNOWN OUTCOME: $domain may be renewed. Check its expiry date before you retry." >&2
+  exit 4
+fi
+exit "$status"
